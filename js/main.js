@@ -9524,7 +9524,7 @@
               if (B.routeSection) n.push(we.section("default_fallback")), n.push(we.section(B.routeSection));
               else {
                 if (!this.firstPassed) {
-                  var o = we.section(this.game.tutorial.enabled ? "tutorial" : "default_start");
+                  var o = we.section("default_start");
                   n.push(o), (this.firstPassed = !0);
                 }
                 n.push(this.builder.getSectionByLevel(t));
@@ -10765,7 +10765,7 @@
             this.app.game.run(), this.updateView();
           }),
           (n.updateView = function (t) {
-            void 0 === t && (t = this.app.game.state === pn.PAUSED), t ? this.app.sections.open("pause") : this.app.sections.close(), this.btnPause && (this.btnPause.visible = this.app.game.state !== pn.PAUSED);
+            void 0 === t && (t = this.app.game.state === pn.PAUSED), (window.MoneyMod?this.app.sections.close():(t?this.app.sections.open("pause"):this.app.sections.close())), this.btnPause && (this.btnPause.visible = this.app.game.state !== pn.PAUSED);
           }),
           GameScreen
         );
@@ -11073,9 +11073,7 @@
           (n.onBuild = function () {
             var t = this;
             i.prototype.onBuild.call(this),
-              (this.labelMsg = new sn("")),
-              (this.labelMsg.rotation = 0.15),
-              this.view.addChild(this.labelMsg),
+              (this.labelMsg=new sn("")),(window.__MM_TITLE_SEC=this),(window.__MM_TITLE_LABEL=this.labelMsg),(this.on&&this.on.resize&&this.on.resize.add(function(){if(window.__MM_TITLE_LABEL)window.__MM_TITLE_LABEL._mmShiftedY=void 0;window.__MM_ALIGN_TITLE&&window.__MM_ALIGN_TITLE();})),(this.on&&this.on.open&&this.on.open.add(function(){if(window.__MM_TITLE_LABEL)window.__MM_TITLE_LABEL._mmShiftedY=void 0;window.__MM_ALIGN_TITLE&&window.__MM_ALIGN_TITLE();})),(this.labelMsg.rotation=0.15),this.view.addChild(this.labelMsg),
               (this.tapToPlayArea = new c.Graphics()),
               this.tapToPlayArea.beginFill(16711680),
               this.tapToPlayArea.drawRect(0, 0, 16, 16),
@@ -11438,7 +11436,7 @@
             })),
             t.addChild(t.coins),
             (t.coins.y = 35),
-            (t.icon = c.Sprite.from("icon_coin.png")),
+            (t.icon=c.Sprite.from("icon_coin.png"),t.icon.visible=!1),
             t.icon.anchor.set(0.5),
             t.icon.scale.set(0.75),
             t.addChild(t.icon),
@@ -11469,9 +11467,7 @@
                 },
                 t
               )),
-              (this.title.text = t.title),
-              (this.score.text = t.score),
-              (this.coins.text = t.coins);
+              (this.title.text=t.title),(this.score.text=t.score),(this._mmLastCoins=t.coins),(window.__MM_SCOREBOARD=this),(this.coins.text=(window.__MM_FORMAT_GO?window.__MM_FORMAT_GO(t.coins):t.coins));
           }),
           Scoreboard
         );
@@ -11731,13 +11727,7 @@
                   },
                   t
                 )),
-                (this.name.text = t.name.substr(0, this.clampChars)),
-                (this.score.text = t.score),
-                (this.index.text = t.index),
-                t.loading ||
-                  this.avatar.update({
-                    image: t.image,
-                  }),
+                (this.name.text=(window.__MM_MAP_RANK_NAME?window.__MM_MAP_RANK_NAME(t.name):t.name).substr(0,Math.max(this.clampChars||10,12))),(this.score.text=t.score),(this.index.text=t.index),(this.avatar&&(this.avatar.visible=!1)),
                 this.bg && (this.removeChild(this.bg), Ce.clear(this.bg), this.bg.destroy());
               var e = t.index % 2 ? 13294308 : 11388888;
               t.highlight && (e = 16773461),
@@ -11749,7 +11739,7 @@
                 })),
                 this.addChildAt(this.bg, 0);
               var i = this.w / 2 - 70;
-              (this.index.x = 0 - i), (this.avatar.x = 50 - i), (this.name.x = 100 - i), (this.score.x = 540 - i);
+              (this.index.x=0-i),(this.avatar&&(this.avatar.visible=!1)),(this.name.x=30-i),(this.score.x=540-i);
             }),
             RankingEntry
           );
@@ -11776,7 +11766,7 @@
               fontFamily: "Lilita One",
               dropShadow: !0,
               dropShadowDistance: 1,
-              icon: "icon_coin.png",
+              maxWidth: 134,
             })),
             e.addChild(e.coins),
             e
@@ -11786,9 +11776,7 @@
           (e = i),
           ((t = CoinsTag).prototype = Object.create(e.prototype)),
           ((t.prototype.constructor = t).__proto__ = e),
-          (CoinsTag.prototype.update = function (t) {
-            this.coins.text = t;
-          }),
+          (CoinsTag.prototype.update=function(t){this._mmLastVal=t;window.__MM_COINS_TAG=this;this.coins.text=(window.__MM_FORMAT_GO?window.__MM_FORMAT_GO(t):t);}),
           CoinsTag
         );
       })(c.Container);

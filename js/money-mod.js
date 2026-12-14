@@ -490,7 +490,7 @@
     img.onload = function () {
       if (img.naturalWidth > 16 && img.naturalHeight > 16) {
         state.portalCustomCanvas = processPortalImage(img);
-        refreshPortalTextures();
+        refreshPortalTextures(); updatePauseLang();
       } else {
         loadCustomPortalImage(idx + 1);
       }
@@ -813,7 +813,7 @@
     var nodes = document.querySelectorAll("button, a, [role='button']");
     for (var i = 0; i < nodes.length; i++) {
       var el = nodes[i];
-      if (!el || (el.closest && el.closest("#mm-top-bar,#mm-settings-modal,#mm-cashout-modal"))) continue;
+      if (!el || (el.closest && el.closest("#mm-top-bar,#mm-settings-modal,#mm-cashout-modal,#mm-pause-modal"))) continue;
       var txt = (el.textContent || "").trim();
       if (isMenuOrResumeText(txt)) {
         el.style.display = "none";
@@ -823,7 +823,7 @@
   }
 
   function syncNativeUI() {
-    patchAppStringsDict();
+    patchAppStringsDict(); setTimeout(alignTitleStartPrompt, 0);
 
     var app = window.__MM_APP;
     var pn = state.engine && state.engine.pn;
@@ -903,7 +903,7 @@
 
       if (typeof node.text === "string") {
         // Убираем кнопки Menu и Resume с нижней панели во время игры / паузы
-        if (isGameOrPause && isMenuOrResumeText(node.text)) {
+        if (isGameOrPause && /^\s*(pause|paused|\u043f\u0430\u0443\u0437\u0430)\s*$/i.test(node.text)) { hidePixiNode(node); return; } if (isGameOrPause && isMenuOrResumeText(node.text)) {
           hideButtonForLabel(node, stageW, stageH);
           return;
         }
@@ -1032,7 +1032,7 @@
 
   function isInsideModUI(target) {
     if (!target || !target.closest) return false;
-    return !!target.closest("#mm-top-bar,#mm-settings-modal,#mm-cashout-modal");
+    return !!target.closest("#mm-top-bar,#mm-settings-modal,#mm-cashout-modal,#mm-pause-modal");
   }
 
   function bindTouchControls() {
@@ -1200,7 +1200,7 @@
 
     refreshBoardBadge();
     updateNomPreview();
-    refreshPortalTextures();
+    refreshPortalTextures(); updatePauseLang();
     syncNativeUI();
   }
 
@@ -1281,7 +1281,7 @@
     topBar.style.top = (r.top + 10) + "px";
 
     state.balCacheKey = "";
-    if (state.cashoutOpen) layoutCashoutCard(r);
+    if (state.cashoutOpen) layoutCashoutCard(r); layoutPauseModal(r);
     return r;
   }
 
@@ -1331,7 +1331,7 @@
       winAgainBtn: document.getElementById("mm-win-again")
     };
 
-    bindUIEvents();
+    ensurePauseUI(); bindUIEvents();
     bindTouchControls();
     applyLanguage();
     syncOverlayBounds(true);
@@ -1399,39 +1399,346 @@
     state.portal = null;
   }
 
-  function checkAutoRun() {
-    if (state._mmAutoRunChecked) return;
-    var shouldRun = false;
+  var MM_RANK_NAME_MAP = {
+    yutani: "shadow_k9",
+    spike: "MaxVeloce",
+    fresh: "alex.run",
+    tricky: "KIRA_77",
+    lucy: "nora_x",
+    ninja: "GhostByte",
+    brody: "dan_04",
+    tagbot: "Vexor",
+    tasha: "mila.sky",
+    king: "leo_pro",
+    jake: "Tyler99",
+    frizzy: "zoe_dash",
+    frank: "drift_m",
+    zoe: "sky_runner"
+  };
+
+  window.__MM_MAP_RANK_NAME = function (name) {
+    if (!name || typeof name !== "string") return "";
+    var key = name.trim().toLowerCase();
+    return MM_RANK_NAME_MAP[key] || name;
+  };
+
+  window.__MM_FORMAT_GO = function (val) {
+    var cur = (state.settings && typeof state.settings.currency === "string") ? state.settings.currency.trim() : "";
+    var num = formatInt(val);
+    return cur ? (num + " " + cur) : num;
+  };
+
+  function refreshGameoverCurrencyUI() {
     try {
-      if (sessionStorage.getItem("mm_autorun") === "1") {
-        sessionStorage.removeItem("mm_autorun");
-        shouldRun = true;
+      if (window.__MM_COINS_TAG && window.__MM_COINS_TAG.coins && window.__MM_COINS_TAG._mmLastVal !== undefined) {
+        window.__MM_COINS_TAG.coins.text = window.__MM_FORMAT_GO(window.__MM_COINS_TAG._mmLastVal);
+      }
+      if (window.__MM_SCOREBOARD && window.__MM_SCOREBOARD.coins && window.__MM_SCOREBOARD._mmLastCoins !== undefined) {
+        window.__MM_SCOREBOARD.coins.text = window.__MM_FORMAT_GO(window.__MM_SCOREBOARD._mmLastCoins);
       }
     } catch (e) {}
-    state._mmAutoRunChecked = true;
-    if (!shouldRun) return;
+  }
 
-    var tries = 0;
-    var timer = setInterval(function () {
-      tries++;
-      if (state.isRunning || state.settingsOpen || state.cashoutOpen || tries > 80) {
-        clearInterval(timer);
+  function alignTitleStartPrompt() {
+    var lm = window.__MM_TITLE_LABEL;
+    var sec = window.__MM_TITLE_SEC;
+    if (!lm || lm._destroyed || !lm.parent || !lm.visible || lm.worldVisible === false) return;
+
+    try {
+      var txtNode = lm._text || lm;
+      var txt = (typeof txtNode.text === "string" ? txtNode.text : (typeof lm.text === "string" ? lm.text : "")).trim();
+      if (!txt) return;
+
+      lm.rotation = 0.15;
+      if (txtNode && typeof txtNode.updateText === "function") txtNode.updateText(true);
+
+      var b0 = lm.getBounds();
+      if (!b0 || b0.width < 5) return;
+
+      var wt = lm.parent.worldTransform;
+      var wsx = wt ? Math.hypot(wt.a, wt.b) : 1;
+      var wsy = wt ? Math.hypot(wt.c, wt.d) : wsx;
+      if (!wsx || !isFinite(wsx)) wsx = 1;
+      if (!wsy || !isFinite(wsy)) wsy = wsx;
+
+      var app = window.__MM_APP;
+      var r = (app && (app.renderer || (app.pixi && app.pixi.renderer) || (app.stage && app.stage.renderer))) || null;
+      var viewLeft = 0;
+      var viewWidth = 0;
+      var viewHeight = 0;
+
+      if (r) {
+        viewWidth = (r.screen && r.screen.width) ? r.screen.width : (r.width / (r.resolution || 1));
+        viewHeight = (r.screen && r.screen.height) ? r.screen.height : (r.height / (r.resolution || 1));
+      }
+      if ((!viewWidth || !isFinite(viewWidth) || !viewHeight || !isFinite(viewHeight)) && sec && sec.tapToPlayArea && typeof sec.tapToPlayArea.getBounds === "function") {
+        var tb = sec.tapToPlayArea.getBounds();
+        if (tb && tb.width > 50) {
+          if (!viewWidth || !isFinite(viewWidth)) { viewLeft = tb.x; viewWidth = tb.width; }
+          if (!viewHeight || !isFinite(viewHeight)) viewHeight = tb.height;
+        }
+      }
+      if ((!viewWidth || !isFinite(viewWidth)) && sec && sec.w) {
+        viewLeft = wt ? wt.tx : 0;
+        viewWidth = sec.w * wsx;
+      }
+      if ((!viewHeight || !isFinite(viewHeight)) && sec && sec.h) {
+        viewHeight = sec.h * wsy;
+      }
+      if (!viewWidth || !isFinite(viewWidth)) return;
+
+      var sig = txt + "|" + Math.round(viewWidth);
+      if (lm._mmLastSig !== sig) {
+        lm._mmLastSig = sig;
+        if (lm._mmOrigScale === undefined) {
+          lm._mmOrigScale = (lm.scale && lm.scale.x && isFinite(lm.scale.x)) ? Math.abs(lm.scale.x) : 1;
+        }
+        if (lm.scale) lm.scale.set(lm._mmOrigScale);
+        b0 = lm.getBounds();
+      }
+
+      var curSc = (lm.scale && lm.scale.x && isFinite(lm.scale.x)) ? Math.abs(lm.scale.x) : 1;
+      var maxW = viewWidth * 0.88;
+      if (b0.width > maxW && lm.scale) {
+        var nextSc = Math.max(0.25, curSc * (maxW / b0.width));
+        lm.scale.set(nextSc);
+      }
+
+      if (viewHeight && isFinite(viewHeight)) {
+        var dyLocal = (viewHeight * 0.045) / wsy;
+        if (lm._mmShiftedY === undefined || Math.abs(lm.y - lm._mmShiftedY) > 0.5) {
+          lm._mmBaseY = lm.y;
+        }
+        var targetY = lm._mmBaseY + dyLocal;
+        if (Math.abs(lm.y - targetY) > 0.5) {
+          lm.y = targetY;
+        }
+        lm._mmShiftedY = lm.y;
+      }
+
+      var b = lm.getBounds();
+      if (!b || b.width < 5) return;
+
+      var curCenterX = b.x + b.width * 0.5;
+      var targetCenterX = viewLeft + viewWidth * 0.5;
+      var dxGlobal = targetCenterX - curCenterX;
+      if (Math.abs(dxGlobal) > 0.75) {
+        lm.x += dxGlobal / wsx;
+      }
+    } catch (e) {}
+  }
+
+  window.__MM_ALIGN_TITLE = alignTitleStartPrompt;
+
+  function isNativeCountdownActive() {
+    return !!(state.game && state.game.hud && state.game.hud.countdown && state.game.hud.countdown.visible);
+  }
+
+  function clearNativeCountdown() {
+    if (state.game && state.game.hud && typeof state.game.hud.clearCountdown === "function") {
+      try { state.game.hud.clearCountdown(); } catch (e) {}
+    }
+  }
+
+  function ensurePauseUI() {
+    if (!state._mmFontsHooked && document.fonts && document.fonts.ready) {
+      state._mmFontsHooked = true;
+      document.fonts.ready.then(function () {
+        state.balCacheKey = "";
+      });
+    }
+
+    if (!state._mmTitleLoopStarted) {
+      state._mmTitleLoopStarted = true;
+      (function mmTitleLoop() {
+        if (!state.isRunning) alignTitleStartPrompt();
+        requestAnimationFrame(mmTitleLoop);
+      })();
+    }
+
+    if (document.getElementById("mm-pause-modal")) return;
+
+    var st = document.createElement("style");
+    st.id = "mm-pause-style";
+    st.textContent =
+      "#mm-pause-modal{position:fixed;display:none;flex-direction:column;justify-content:flex-end;align-items:center;background:rgba(10,14,24,0.44);box-sizing:border-box;pointer-events:auto;user-select:none;-webkit-user-select:none;}" +
+      "#mm-pause-modal.mm-open{display:flex;}" +
+      "#mm-pause-title{position:absolute;left:50%;top:49%;transform:translate(-50%,-50%);font-family:'Rubik','Lilita One',system-ui,sans-serif;font-weight:900;font-size:clamp(34px,5.2vw,48px);color:#ffffff;letter-spacing:1.2px;text-transform:uppercase;text-shadow:0 4px 0 rgba(0,0,0,0.68),0 6px 18px rgba(0,0,0,0.5);pointer-events:none;white-space:nowrap;}" +
+      "#mm-pause-modal.mm-pause-mobile #mm-pause-title{font-size:clamp(34px,10.5vw,46px);}" +
+      "#mm-pause-actions{width:100%;display:flex;justify-content:center;align-items:flex-start;gap:clamp(54px,9%,118px);padding:0 18px 18px;box-sizing:border-box;}" +
+      "#mm-pause-modal.mm-pause-mobile #mm-pause-actions{justify-content:space-between;gap:14px;padding:0 16px max(18px,env(safe-area-inset-bottom,18px));}" +
+      ".mm-pause-menu-wrap{display:flex;flex-direction:column;align-items:center;gap:5px;}" +
+      ".mm-pause-menu-btn{width:76px;height:52px;border-radius:10px;border:2.5px solid #ffffff;background:linear-gradient(180deg,#44474d 0%,#292b2f 100%);box-shadow:0 4px 12px rgba(0,0,0,0.58),inset 0 1px 0 rgba(255,255,255,0.2);display:inline-flex;align-items:center;justify-content:center;cursor:pointer;padding:0;outline:none;-webkit-tap-highlight-color:transparent;transition:transform .08s,filter .12s;}" +
+      ".mm-pause-menu-btn svg{width:30px;height:30px;fill:#ffffff;display:block;filter:drop-shadow(0 1px 2px rgba(0,0,0,0.45));}" +
+      ".mm-pause-menu-lbl{font-family:'Rubik',system-ui,sans-serif;font-weight:800;font-size:14px;color:#ffffff;text-shadow:0 2px 4px rgba(0,0,0,0.9);line-height:1.1;pointer-events:none;}" +
+      ".mm-pause-resume-btn{height:52px;min-width:176px;padding:0 18px;border-radius:10px;border:2.5px solid #ffffff;background:linear-gradient(180deg,#4fd42d 0%,#30aa16 58%,#238d0e 100%);box-shadow:0 4px 12px rgba(0,0,0,0.58),inset 0 2px 0 rgba(255,255,255,0.34);color:#ffffff;font-family:'Rubik','Lilita One',system-ui,sans-serif;font-weight:900;font-size:19px;letter-spacing:0.3px;text-transform:uppercase;text-shadow:0 2px 3px rgba(0,0,0,0.52);display:inline-flex;align-items:center;justify-content:center;cursor:pointer;outline:none;white-space:nowrap;-webkit-tap-highlight-color:transparent;transition:transform .08s,filter .12s;}" +
+      "#mm-pause-modal.mm-pause-mobile .mm-pause-menu-btn{width:clamp(80px,24vw,100px);height:clamp(52px,14.5vw,62px);}" +
+      "#mm-pause-modal.mm-pause-mobile .mm-pause-menu-btn svg{width:clamp(28px,8vw,34px);height:clamp(28px,8vw,34px);}" +
+      "#mm-pause-modal.mm-pause-mobile .mm-pause-menu-lbl{font-size:clamp(14px,4.2vw,17px);}" +
+      "#mm-pause-modal.mm-pause-mobile .mm-pause-resume-btn{height:clamp(52px,14.5vw,62px);min-width:clamp(166px,50vw,215px);padding:0 14px;font-size:clamp(18px,5.2vw,23px);}" +
+      ".mm-pause-menu-btn:hover,.mm-pause-resume-btn:hover{filter:brightness(1.08);}" +
+      ".mm-pause-menu-btn:active,.mm-pause-resume-btn:active{transform:scale(0.96);}";
+    document.head.appendChild(st);
+
+    var pm = document.createElement("div");
+    pm.id = "mm-pause-modal";
+    pm.innerHTML =
+      '<div id="mm-pause-title"></div>' +
+      '<div id="mm-pause-actions">' +
+        '<div class="mm-pause-menu-wrap">' +
+          '<button type="button" class="mm-pause-menu-btn" id="mm-pause-menu-btn">' +
+            '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3L2.5 10.8h2.6V20h5v-5.5h3.8V20h5v-9.2h2.6L18 7.9V4.5h-2.4v1.4L12 3z"/></svg>' +
+          '</button>' +
+          '<div class="mm-pause-menu-lbl" id="mm-pause-menu-lbl"></div>' +
+        '</div>' +
+        '<button type="button" class="mm-pause-resume-btn" id="mm-pause-resume-btn"></button>' +
+      '</div>';
+
+    document.body.appendChild(pm);
+    try {
+      var cnvZ = parseInt(getComputedStyle(canvas).zIndex, 10) || 10;
+      var topZ = parseInt(getComputedStyle(topBar).zIndex, 10) || (cnvZ + 10);
+      var setZ = parseInt(getComputedStyle(settingsModal).zIndex, 10) || (topZ + 10);
+      pm.style.zIndex = String(Math.max(cnvZ, Math.min(topZ - 1, setZ - 1)));
+    } catch (e) {
+      pm.style.zIndex = "9990";
+    }
+
+    dom.pauseModal = pm;
+    dom.pauseTitle = document.getElementById("mm-pause-title");
+    dom.pauseMenuBtn = document.getElementById("mm-pause-menu-btn");
+    dom.pauseMenuLbl = document.getElementById("mm-pause-menu-lbl");
+    dom.pauseResumeBtn = document.getElementById("mm-pause-resume-btn");
+
+    pm.addEventListener("pointerdown", stopProp);
+    pm.addEventListener("touchstart", stopProp, { passive: true });
+    pm.addEventListener("mousedown", stopProp);
+
+    dom.pauseMenuBtn.addEventListener("click", goToMenu);
+    dom.pauseResumeBtn.addEventListener("click", resumeFromPause);
+
+    document.addEventListener("visibilitychange", function () {
+      if (!document.hidden) return;
+      if (isNativeCountdownActive()) {
+        clearNativeCountdown();
+        state.isPaused = true;
+        syncPauseOverlay();
         return;
       }
-      var app = window.__MM_APP;
-      if (app && app._ready && app.nav && typeof app.nav.playGame === "function") {
-        clearInterval(timer);
-        setTimeout(function () {
-          if (state.isRunning || state.settingsOpen || state.cashoutOpen) return;
-          try { app.nav.playGame(); } catch (e) { dispatchGameKey("Space", 32); }
-        }, 120);
+      if (state.game && state.isRunning && !state.isPaused && !state.settingsOpen && !state.cashoutOpen) {
+        var pn = state.engine && state.engine.pn;
+        if (pn && state.game.state !== pn.RUNNING) return;
+        try {
+          if (typeof state.game.pause === "function") state.game.pause();
+          state.isPaused = true;
+        } catch (e) {}
+        syncPauseOverlay();
       }
-    }, 100);
+    });
+
+    updatePauseLang();
+    layoutPauseModal(state.overlayRect);
+  }
+
+  function updatePauseLang() {
+    refreshGameoverCurrencyUI();
+    alignTitleStartPrompt();
+    if (!dom.pauseTitle) return;
+    var isEn = state.settings.lang === "en";
+    dom.pauseTitle.textContent = isEn ? "PAUSE" : "\u041f\u0410\u0423\u0417\u0410";
+    dom.pauseMenuLbl.textContent = isEn ? "Menu" : "\u041c\u0435\u043d\u044e";
+    dom.pauseMenuBtn.title = dom.pauseMenuLbl.textContent;
+    dom.pauseResumeBtn.textContent = isEn ? "RESUME" : "\u041f\u0420\u041e\u0414\u041e\u041b\u0416\u0418\u0422\u042c";
+  }
+
+  function layoutPauseModal(r) {
+    alignTitleStartPrompt();
+    if (!dom.pauseModal || !r) return;
+    dom.pauseModal.style.left = r.left + "px";
+    dom.pauseModal.style.top = r.top + "px";
+    dom.pauseModal.style.width = r.width + "px";
+    dom.pauseModal.style.height = r.height + "px";
+    dom.pauseModal.classList.toggle("mm-pause-mobile", r.height > r.width);
+  }
+
+  function syncPauseOverlay() {
+    if (!dom.pauseModal) return;
+    var counting = isNativeCountdownActive();
+    if (counting && (!state.isRunning || state.settingsOpen || state.cashoutOpen)) {
+      clearNativeCountdown();
+      counting = false;
+    }
+    var pn = state.engine && state.engine.pn;
+    var engPaused = !!(state.game && pn && state.game.state === pn.PAUSED);
+    var show = !!(state.isRunning && (state.isPaused || engPaused) && !counting && !state.settingsOpen && !state.cashoutOpen);
+    if (show !== state._mmPauseVis) {
+      state._mmPauseVis = show;
+      if (show) {
+        updatePauseLang();
+        layoutPauseModal(state.overlayRect);
+        dom.pauseModal.classList.add("mm-open");
+        syncNativeUI();
+      } else {
+        dom.pauseModal.classList.remove("mm-open");
+      }
+    }
+  }
+
+  function resumeFromPause() {
+    if (!state.game || isNativeCountdownActive()) return;
+    try { if (dom.pauseResumeBtn) dom.pauseResumeBtn.blur(); } catch (e) {}
+    var app = window.__MM_APP;
+    try {
+      if (app && app.sections && typeof app.sections.close === "function") {
+        app.sections.close();
+      }
+    } catch (e) {}
+    try {
+      if (app && typeof app.resume === "function") app.resume();
+    } catch (e) {}
+    state.isPaused = false;
+    state._mmPauseVis = false;
+    if (dom.pauseModal) dom.pauseModal.classList.remove("mm-open");
+    try {
+      if (state.game.hud && state.game.hud.countdown) {
+        state.game.hud.countdown.alpha = 1;
+      }
+      state.game.timeScale = 1;
+      if (typeof state.game.resume === "function") {
+        state.game.resume(3);
+      }
+    } catch (e) {}
+    syncPauseOverlay();
+  }
+
+  function togglePauseManual() {
+    if (!state.game || !state.isRunning || state.settingsOpen || state.cashoutOpen) return;
+    if (isNativeCountdownActive()) {
+      clearNativeCountdown();
+      state.isPaused = true;
+      syncPauseOverlay();
+      return;
+    }
+    var pn = state.engine && state.engine.pn;
+    var engPaused = !!(pn && state.game.state === pn.PAUSED);
+    if (state.isPaused || engPaused) {
+      resumeFromPause();
+    } else {
+      try {
+        if (typeof state.game.pause === "function") state.game.pause();
+        else state.game.timeScale = 0;
+        state.isPaused = true;
+      } catch (e) {}
+      syncPauseOverlay();
+      setTimeout(syncNativeUI, 30);
+    }
   }
 
   function goToMenu() {
+    clearNativeCountdown();
     closeSettings();
     cashoutModal.classList.remove("mm-open");
+    if (dom.pauseModal) dom.pauseModal.classList.remove("mm-open");
     state.cashoutOpen = false;
     state.exitDelayLeft = 0;
     removePortal3D();
@@ -1440,7 +1747,9 @@
   }
 
   function startNewRun() {
+    clearNativeCountdown();
     cashoutModal.classList.remove("mm-open");
+    if (dom.pauseModal) dom.pauseModal.classList.remove("mm-open");
     state.cashoutOpen = false;
     state.exitDelayLeft = 0;
     removePortal3D();
@@ -2464,6 +2773,22 @@
     state.balLogicalW = lw;
     state.balLogicalH = lh;
     state.balBaselineY = baseY;
+    var mmCx = 0.5;
+    try {
+      var mmImg = balCtx.getImageData(0, 0, pw, ph).data;
+      var mmMinX = pw, mmMaxX = -1;
+      for (var mmY = 0; mmY < ph; mmY++) {
+        var mmRow = mmY * pw * 4;
+        for (var mmX = 0; mmX < pw; mmX++) {
+          if (mmImg[mmRow + mmX * 4 + 3] >= 24) {
+            if (mmX < mmMinX) mmMinX = mmX;
+            if (mmX > mmMaxX) mmMaxX = mmX;
+          }
+        }
+      }
+      if (mmMaxX >= mmMinX) mmCx = ((mmMinX + mmMaxX + 1) * 0.5) / pw;
+    } catch (e) {}
+    state.balCenterNormX = mmCx;
   }
 
   function drawHeroBalance(cam, w, h, now) {
@@ -2517,7 +2842,7 @@
     var drawW = state.balLogicalW * scaleBoost;
     var drawH = state.balLogicalH * scaleBoost;
     var baseY = Math.max(state.lastBaseSize + 12, Math.min(h - 10, proj.y));
-    var dx = proj.x - drawW * 0.5 + shakeX;
+    var dx = proj.x - drawW * (typeof state.balCenterNormX === "number" ? state.balCenterNormX : 0.5) + shakeX;
     var dy = baseY - state.balBaselineY * scaleBoost;
 
     ctx.drawImage(state.balCanvas, dx, dy, drawW, drawH);
@@ -2650,7 +2975,7 @@
       }
       if (e.code === "KeyC" && state.isRunning && !state.isPaused && !state.cashoutOpen) {
         requestExitPortal();
-      }
+      } if ((e.code === "Escape" || e.code === "KeyP") && state.isRunning && !state.cashoutOpen) { e.preventDefault(); e.stopImmediatePropagation(); togglePauseManual(); }
     }, true);
   }
 
@@ -2688,7 +3013,7 @@
       dom.exitBtn.style.display = inActiveRun ? "inline-flex" : "none";
       dom.boardBadge.style.display = inActiveRun ? "inline-flex" : "none";
     }
-    var isErr = now < state.hoverboardErrorUntil;
+    syncPauseOverlay(); var isErr = now < state.hoverboardErrorUntil;
     if (isErr !== state.lastUiErr && dom.boardBadge) {
       state.lastUiErr = isErr;
       dom.boardBadge.classList.toggle("mm-err", isErr);
@@ -2910,7 +3235,8 @@
       state.balance = state.runBaseBalance;
       state.balCacheKey = "";
       removePortal3D();
-      prewarmTextures(); setTimeout(syncNativeUI, 60); checkAutoRun();
+      prewarmTextures();
+      setTimeout(syncNativeUI, 60);
     },
     run: function () {
       if (!state.runInitialized) {
