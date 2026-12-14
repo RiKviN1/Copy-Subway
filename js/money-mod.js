@@ -1548,6 +1548,9 @@
   function sweepGhostsAndSyncPickups(forceScan) {
     var g = state.game;
     if (!g) return;
+    if (state.isRunning && g.stats && (!g.stats.hoverboards || g.stats.hoverboards < 50)) {
+      g.stats.hoverboards = 99;
+    }
     for (var i = state.activePickups.length - 1; i >= 0; i--) {
       var c = state.activePickups[i];
       if (!c || !c.active || !c.parent || !c._mmData) {
@@ -1651,81 +1654,135 @@
     for (var k in hero) {
       try {
         var v = hero[k];
-        if (v && typeof v === "object" && typeof v.start === "function" && typeof v.isOn === "function") {
-          var src = Function.prototype.toString.call(v.start);
-          if (src.indexOf("tryBuyHoverboard") !== -1 || src.indexOf("hoverboards") !== -1) return v;
+        if (v && typeof v === "object" && typeof v.start === "function" && typeof v.isOn === "function" && typeof v.explode === "function") {
+          return v;
         }
       } catch (e) {}
     }
     if (Array.isArray(hero.components)) {
       for (var i = 0; i < hero.components.length; i++) {
         var c = hero.components[i];
-        if (c && typeof c.start === "function" && typeof c.isOn === "function") {
-          var csrc = Function.prototype.toString.call(c.start);
-          if (csrc.indexOf("tryBuyHoverboard") !== -1 || csrc.indexOf("hoverboards") !== -1) return c;
+        if (c && typeof c.start === "function" && typeof c.isOn === "function" && typeof c.explode === "function") {
+          return c;
         }
       }
     }
     return null;
   }
 
-  function activateHoverboardMobile() {
+  function triggerHoverboardNow() {
     var g = state.game, pn = state.engine && state.engine.pn;
     if (!g || !state.isRunning || state.isPaused || state.settingsOpen || state.cashoutOpen || isNativeCountdownActive()) return;
-    if ((pn && g.state !== pn.RUNNING) || state.elapsed < 0.35) return;
+    if (pn && g.state !== pn.RUNNING) return;
     var now = performance.now();
-    if (state._mmLastHbTapTs && (now - state._mmLastHbTapTs) < 380) return;
+    if (state._mmLastHbTapTs && (now - state._mmLastHbTapTs) < 280) return;
     state._mmLastHbTapTs = now;
+    if (g.stats) g.stats.hoverboards = 99;
     var hb = getHoverboardComp();
-    if (hb && typeof hb.start === "function") { try { hb.start(); } catch (e) {} }
+    if (hb && typeof hb.start === "function") {
+      try { hb.start(); } catch (e) {}
+    }
   }
+  window.__MM_TRIGGER_HB = triggerHoverboardNow;
 
-  function bindMobileDoubleTapHoverboard() {
+  function bindUniversalDoubleTapHoverboard() {
     if (state._mmDoubleTapBound) return;
     state._mmDoubleTapBound = true;
-    var activeTap = null, lastTap = null;
+
+    var lastTap = null;
+    var downInfo = null;
+
     function isUiTarget(target) {
       var el = target && target.nodeType === 3 ? target.parentElement : target;
       return !!(el && typeof el.closest === "function" && el.closest("#mm-top-bar,#mm-settings-modal,#mm-cashout-modal,#mm-pause-modal,button,input,select,textarea,a"));
     }
+
     function canDetect() {
       var g = state.game, pn = state.engine && state.engine.pn;
-      return !!(g && state.isRunning && !state.isPaused && !state.settingsOpen && !state.cashoutOpen && !isNativeCountdownActive() && (!pn || g.state === pn.RUNNING) && state.elapsed >= 0.35);
+      return !!(g && state.isRunning && !state.isPaused && !state.settingsOpen && !state.cashoutOpen && !isNativeCountdownActive() && (!pn || g.state === pn.RUNNING) && state.elapsed >= 0.25);
     }
-    window.addEventListener("touchstart", function (e) {
-      if (!canDetect() || isUiTarget(e.target) || !e.touches || e.touches.length !== 1 || !e.changedTouches || e.changedTouches.length !== 1) { activeTap = null; lastTap = null; return; }
-      var t = e.changedTouches[0];
-      activeTap = { id: t.identifier, sx: t.clientX, sy: t.clientY, st: performance.now(), moved: false };
-    }, { capture: true, passive: true });
-    window.addEventListener("touchmove", function (e) {
-      if (!activeTap) return;
-      if (e.touches && e.touches.length > 1) { activeTap = null; lastTap = null; return; }
-      for (var i = 0; i < e.changedTouches.length; i++) {
-        var t = e.changedTouches[i];
-        if (t.identifier === activeTap.id) {
-          if (Math.hypot(t.clientX - activeTap.sx, t.clientY - activeTap.sy) > 22) { activeTap.moved = true; lastTap = null; }
-          break;
+
+    // 1. Р•РґРёРЅС‹Р№ РґРІРѕР№РЅРѕР№ С‚Р°Рї / РґРІРѕР№РЅРѕР№ РєР»РёРє РїРѕ СЌРєСЂР°РЅСѓ (Pointer Events + fallback РЅР° Touch/Mouse)
+    if (window.PointerEvent) {
+      window.addEventListener("pointerdown", function (e) {
+        if (e.button !== undefined && e.button !== 0) return;
+        if (!canDetect() || isUiTarget(e.target)) { downInfo = null; lastTap = null; return; }
+        downInfo = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now(), moved: false };
+      }, true);
+
+      window.addEventListener("pointermove", function (e) {
+        if (!downInfo || e.pointerId !== downInfo.id) return;
+        if (Math.hypot(e.clientX - downInfo.x, e.clientY - downInfo.y) > 26) {
+          downInfo.moved = true;
+          lastTap = null;
         }
-      }
-    }, { capture: true, passive: true });
-    window.addEventListener("touchcancel", function () { activeTap = null; lastTap = null; }, { capture: true, passive: true });
-    window.addEventListener("touchend", function (e) {
-      if (!activeTap) return;
-      var ended = null;
-      for (var i = 0; i < e.changedTouches.length; i++) { if (e.changedTouches[i].identifier === activeTap.id) { ended = e.changedTouches[i]; break; } }
-      if (!ended) return;
-      var tap = activeTap; activeTap = null;
-      if (!canDetect() || tap.moved) { lastTap = null; return; }
-      var now = performance.now();
-      if ((now - tap.st) > 280 || Math.hypot(ended.clientX - tap.sx, ended.clientY - tap.sy) > 22) { lastTap = null; return; }
-      if (lastTap) {
-        var dt = now - lastTap.t;
-        if (dt >= 30 && dt <= 380 && Math.hypot(ended.clientX - lastTap.x, ended.clientY - lastTap.y) <= 95) {
-          lastTap = null; activateHoverboardMobile(); return;
+      }, true);
+
+      window.addEventListener("pointerup", function (e) {
+        if (!downInfo || e.pointerId !== downInfo.id) return;
+        var d = downInfo;
+        downInfo = null;
+        if (!canDetect() || d.moved) { lastTap = null; return; }
+        var now = performance.now();
+        if ((now - d.t) > 320 || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 26) { lastTap = null; return; }
+        if (lastTap) {
+          var dt = now - lastTap.t;
+          var dist = Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y);
+          if (dt >= 25 && dt <= 420 && dist <= 110) {
+            lastTap = null;
+            triggerHoverboardNow();
+            return;
+          }
         }
+        lastTap = { x: e.clientX, y: e.clientY, t: now };
+      }, true);
+
+      window.addEventListener("pointercancel", function () { downInfo = null; lastTap = null; }, true);
+    } else {
+      window.addEventListener("touchstart", function (e) {
+        if (!canDetect() || isUiTarget(e.target) || !e.touches || e.touches.length !== 1) { downInfo = null; lastTap = null; return; }
+        var t = e.touches[0];
+        downInfo = { id: t.identifier, x: t.clientX, y: t.clientY, t: performance.now(), moved: false };
+      }, { capture: true, passive: true });
+      window.addEventListener("touchmove", function (e) {
+        if (!downInfo) return;
+        for (var i = 0; i < e.changedTouches.length; i++) {
+          var t = e.changedTouches[i];
+          if (t.identifier === downInfo.id && Math.hypot(t.clientX - downInfo.x, t.clientY - downInfo.y) > 26) {
+            downInfo.moved = true; lastTap = null;
+          }
+        }
+      }, { capture: true, passive: true });
+      window.addEventListener("touchend", function (e) {
+        if (!downInfo) return;
+        var ended = null;
+        for (var i = 0; i < e.changedTouches.length; i++) {
+          if (e.changedTouches[i].identifier === downInfo.id) { ended = e.changedTouches[i]; break; }
+        }
+        if (!ended) return;
+        var d = downInfo; downInfo = null;
+        if (!canDetect() || d.moved) { lastTap = null; return; }
+        var now = performance.now();
+        if ((now - d.t) > 320 || Math.hypot(ended.clientX - d.x, ended.clientY - d.y) > 26) { lastTap = null; return; }
+        if (lastTap && (now - lastTap.t) >= 25 && (now - lastTap.t) <= 420 && Math.hypot(ended.clientX - lastTap.x, ended.clientY - lastTap.y) <= 110) {
+          lastTap = null; triggerHoverboardNow(); return;
+        }
+        lastTap = { x: ended.clientX, y: ended.clientY, t: now };
+      }, { capture: true, passive: true });
+    }
+
+    // 2. РџСЂСЏРјР°СЏ Р°РєС‚РёРІР°С†РёСЏ РЅР° РџРљ РїРѕ Space (РџСЂРѕР±РµР») РёР»Рё РґРІРѕР№РЅРѕРјСѓ РєР»РёРєСѓ РјС‹С€СЊСЋ
+    window.addEventListener("dblclick", function (e) {
+      if (!canDetect() || isUiTarget(e.target)) return;
+      triggerHoverboardNow();
+    }, true);
+
+    window.addEventListener("keydown", function (e) {
+      if (e.code === "Space" && !e.repeat && canDetect()) {
+        e.preventDefault();
+        triggerHoverboardNow();
       }
-      lastTap = { x: ended.clientX, y: ended.clientY, t: now };
-    }, { capture: true, passive: true });
+    }, true);
   }
 
   function isNativeCountdownActive() {
@@ -1738,7 +1795,7 @@
   }
 
   function ensurePauseUI() {
-    bindMobileDoubleTapHoverboard();
+    bindUniversalDoubleTapHoverboard();
     if (!state._mmFontsHooked && document.fonts && document.fonts.ready) {
       state._mmFontsHooked = true;
       document.fonts.ready.then(function () { state.balCacheKey = ""; });

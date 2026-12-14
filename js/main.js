@@ -6156,9 +6156,7 @@
         (e = n), ((t = ControllerSystem).prototype = Object.create(e.prototype)), ((t.prototype.constructor = t).__proto__ = e);
         var i = ControllerSystem.prototype;
         return (
-          (i.onPointerDown = function (t) {
-            var e = t.data.global;
-            0 < this.pressCount && (this.action = 1), (this.pressCount = 50), (this.pressStartX = e.x), (this.pressStartY = e.y), (this.pressing = !0);
+          (i.onPointerDown=function(t){var e=t.data.global;(this.pressCount=0), (this.pressStartX = e.x), (this.pressStartY = e.y), (this.pressing = !0);
           }),
           (i.onPointerMove = function (t) {
             if (this.pressing) {
@@ -7329,7 +7327,7 @@
           (a.onDoubleTap = function () {
             this.start();
           }),
-          (a.start=function(){var t=this;if(this.entity.game.state!==pn.RUNNING||this.isOn()||this.entity.pogo.isOn()||this.entity.jetpack.isOn()||this.locked)return;if(window.MoneyMod&&!window.MoneyMod.tryBuyHoverboard(this))return;this.entity.game.stats.hoverboards=Math.max(1,this.entity.game.stats.hoverboards);this.entity.game.state===pn.RUNNING&&this.entity.game.stats.hoverboards&&
+          (a.start=function(){var t=this;if(this.entity.game.state!==pn.RUNNING||this.isOn()||this.entity.pogo.isOn()||this.entity.jetpack.isOn()||this.locked)return;if(window.MoneyMod&&!window.MoneyMod.tryBuyHoverboard(this))return;this.entity.game.stats.hoverboards=99;this.entity.game.state===pn.RUNNING&&this.entity.game.stats.hoverboards&&
               (this.entity.pogo.isOn() ||
                 this.entity.jetpack.isOn() ||
                 this.locked ||
