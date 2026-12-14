@@ -4969,7 +4969,7 @@
         var i = LevelSystem.prototype;
         return (
           (i.reset = function () {
-            (this.chunks = []), (this.sequence = []), (this.queued = []), (this.nextPosition = 0);
+            (window.__MM_CLEANUP_WORLD&&window.__MM_CLEANUP_WORLD(this.game)),(this.chunks=[]),(this.sequence=[]),(this.queued=[]),(this.nextPosition=0);
             var t = this.entities.slice(0);
             (this.currentChunk = this.placeNextChunk("intro")), this.game.forceUpdate(), this.removeAllEntities(t);
           }),
@@ -4982,8 +4982,7 @@
           (i._addEntity = function (t) {
             t.player || t.follower || this.entities.push(t);
           }),
-          (i._removeEntity = function (t, e) {
-            t.player || t.follower || t.particle || (void 0 === e && (e = this.entities.indexOf(t)), (t.z = 99999), t.body && (t.body.z = t.z), this.entities.splice(e, 1), this.game.removeChild(t), this.game.pool["return"](t));
+          (i._removeEntity=function(t,e){window.__MM_ON_ENTITY_REMOVE&&window.__MM_ON_ENTITY_REMOVE(t);t.player||t.follower||t.particle|| (void 0 === e && (e = this.entities.indexOf(t)), (t.z = 99999), t.body && (t.body.z = t.z), this.entities.splice(e, 1), this.game.removeChild(t), this.game.pool["return"](t));
           }),
           (i.postupdate = function () {
             this.game.state === pn.RUNNING && (0 < this.countRemoveObsolete-- || (this.removeObsoleteEntities(), (this.countRemoveObsolete = 5)));
@@ -11949,9 +11948,7 @@
           (t.createBox = function (t, e, i, n) {}),
           (t.onOpen = function () {
             i.prototype.onOpen.call(this),
-              (this._actionTaken = !1),
-              this.ranking.update(this.app.user.name, this.app.game.stats.score),
-              this.coins.update(this.app.user.coins),
+              (this._actionTaken=!1),(window.__MM_GAMEOVER_SEC=this),(window.__MM_RESTORE_GAMEOVER&&window.__MM_RESTORE_GAMEOVER(this)),this.ranking.update(this.app.user.name,this.app.game.stats.score),this.coins.update(this.app.user.coins),
               this.scoreboard.update({
                 score: this.app.game.stats.score,
                 coins: this.app.game.stats.coins,
