@@ -1702,76 +1702,39 @@
       return !!(g && state.isRunning && !state.isPaused && !state.settingsOpen && !state.cashoutOpen && !isNativeCountdownActive() && (!pn || g.state === pn.RUNNING) && state.elapsed >= 0.25);
     }
 
-    // 1. Р•РґРёРЅС‹Р№ РґРІРѕР№РЅРѕР№ С‚Р°Рї / РґРІРѕР№РЅРѕР№ РєР»РёРє РїРѕ СЌРєСЂР°РЅСѓ (Pointer Events + fallback РЅР° Touch/Mouse)
-    if (window.PointerEvent) {
-      window.addEventListener("pointerdown", function (e) {
-        if (e.button !== undefined && e.button !== 0) return;
-        if (!canDetect() || isUiTarget(e.target)) { downInfo = null; lastTap = null; return; }
-        downInfo = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now(), moved: false };
-      }, true);
+    // РњРѕР±РёР»СЊРЅС‹Р№ РґРІРѕР№РЅРѕР№ С‚Р°Рї (СЃСЂР°Р±Р°С‚С‹РІР°РµС‚ СЃСЂР°Р·Сѓ РЅР° РІС‚РѕСЂРѕРј РєР°СЃР°РЅРёРё touchstart, РЅРµ Р»РѕРјР°РµС‚СЃСЏ РѕС‚ pointercancel/scroll)
+    window.addEventListener("touchstart", function (e) {
+      if (!canDetect() || isUiTarget(e.target) || !e.touches || e.touches.length !== 1) {
+        downInfo = null; lastTap = null; return;
+      }
+      var t = e.touches[0];
+      var now = performance.now();
+      if (lastTap && !lastTap.moved) {
+        var dt = now - lastTap.t;
+        var dist = Math.hypot(t.clientX - lastTap.x, t.clientY - lastTap.y);
+        if (dt >= 40 && dt <= 460 && dist <= 130) {
+          lastTap = null; downInfo = null;
+          triggerHoverboardNow();
+          return;
+        }
+      }
+      lastTap = { x: t.clientX, y: t.clientY, t: now, moved: false };
+      downInfo = { id: t.identifier, x: t.clientX, y: t.clientY };
+    }, { capture: true, passive: true });
 
-      window.addEventListener("pointermove", function (e) {
-        if (!downInfo || e.pointerId !== downInfo.id) return;
-        if (Math.hypot(e.clientX - downInfo.x, e.clientY - downInfo.y) > 26) {
-          downInfo.moved = true;
+    window.addEventListener("touchmove", function (e) {
+      if (!downInfo || !lastTap) return;
+      for (var i = 0; i < e.changedTouches.length; i++) {
+        var t = e.changedTouches[i];
+        if (t.identifier === downInfo.id && Math.hypot(t.clientX - downInfo.x, t.clientY - downInfo.y) > 26) {
+          lastTap.moved = true;
           lastTap = null;
+          break;
         }
-      }, true);
+      }
+    }, { capture: true, passive: true });
 
-      window.addEventListener("pointerup", function (e) {
-        if (!downInfo || e.pointerId !== downInfo.id) return;
-        var d = downInfo;
-        downInfo = null;
-        if (!canDetect() || d.moved) { lastTap = null; return; }
-        var now = performance.now();
-        if ((now - d.t) > 320 || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 26) { lastTap = null; return; }
-        if (lastTap) {
-          var dt = now - lastTap.t;
-          var dist = Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y);
-          if (dt >= 25 && dt <= 420 && dist <= 110) {
-            lastTap = null;
-            triggerHoverboardNow();
-            return;
-          }
-        }
-        lastTap = { x: e.clientX, y: e.clientY, t: now };
-      }, true);
-
-      window.addEventListener("pointercancel", function () { downInfo = null; lastTap = null; }, true);
-    } else {
-      window.addEventListener("touchstart", function (e) {
-        if (!canDetect() || isUiTarget(e.target) || !e.touches || e.touches.length !== 1) { downInfo = null; lastTap = null; return; }
-        var t = e.touches[0];
-        downInfo = { id: t.identifier, x: t.clientX, y: t.clientY, t: performance.now(), moved: false };
-      }, { capture: true, passive: true });
-      window.addEventListener("touchmove", function (e) {
-        if (!downInfo) return;
-        for (var i = 0; i < e.changedTouches.length; i++) {
-          var t = e.changedTouches[i];
-          if (t.identifier === downInfo.id && Math.hypot(t.clientX - downInfo.x, t.clientY - downInfo.y) > 26) {
-            downInfo.moved = true; lastTap = null;
-          }
-        }
-      }, { capture: true, passive: true });
-      window.addEventListener("touchend", function (e) {
-        if (!downInfo) return;
-        var ended = null;
-        for (var i = 0; i < e.changedTouches.length; i++) {
-          if (e.changedTouches[i].identifier === downInfo.id) { ended = e.changedTouches[i]; break; }
-        }
-        if (!ended) return;
-        var d = downInfo; downInfo = null;
-        if (!canDetect() || d.moved) { lastTap = null; return; }
-        var now = performance.now();
-        if ((now - d.t) > 320 || Math.hypot(ended.clientX - d.x, ended.clientY - d.y) > 26) { lastTap = null; return; }
-        if (lastTap && (now - lastTap.t) >= 25 && (now - lastTap.t) <= 420 && Math.hypot(ended.clientX - lastTap.x, ended.clientY - lastTap.y) <= 110) {
-          lastTap = null; triggerHoverboardNow(); return;
-        }
-        lastTap = { x: ended.clientX, y: ended.clientY, t: now };
-      }, { capture: true, passive: true });
-    }
-
-    // 2. РџСЂСЏРјР°СЏ Р°РєС‚РёРІР°С†РёСЏ РЅР° РџРљ РїРѕ Space (РџСЂРѕР±РµР») РёР»Рё РґРІРѕР№РЅРѕРјСѓ РєР»РёРєСѓ РјС‹С€СЊСЋ
+    // РџРљ: РґРІРѕР№РЅРѕР№ РєР»РёРє РјС‹С€СЊСЋ Рё РєР»Р°РІРёС€Р° Space
     window.addEventListener("dblclick", function (e) {
       if (!canDetect() || isUiTarget(e.target)) return;
       triggerHoverboardNow();
