@@ -1,0 +1,12 @@
+{
+  "name": "Subway Surfers Mod",
+  "short_name": "Subway Mod",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#090c14",
+  "theme_color": "#090c14",
+  "icons": [
+    { "src": "NewYorkIcon.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}
